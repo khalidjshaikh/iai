@@ -1,583 +1,1208 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-  <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Artificial Intelligence, Inc.</title>
   <style>
-    #mars-canvas {
-      position: fixed; top: 0; left: 0; width: 100%; height: 100%;
-      z-index: -1;
+    /* ── Reset & Base ── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:        #04060f;
+      --bg2:       #080d1a;
+      --surface:   #0d1428;
+      --border:    rgba(99,179,237,.15);
+      --accent:    #3b82f6;
+      --accent2:   #8b5cf6;
+      --accent3:   #06b6d4;
+      --text:      #e2e8f0;
+      --muted:     #94a3b8;
+      --glow:      rgba(59,130,246,.35);
     }
+
+    html { scroll-behavior: smooth; }
+
     body {
-      font-family: Verdana, sans-serif; font-size: x-large;
-        margin-left: 50px; color: white;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      line-height: 1.6;
+      overflow-x: hidden;
     }
-    a {
-      text-decoration: none;
-      font-family: Verdana, sans-serif;
-      color: white;
-    }
-    a:hover {
-      text-decoration: underline;
-    }
-    h1, hr {
-        padding:0px; margin:0px;
-        box-sizing: border-box;
-        font-size: 64px;
-        font-weight: normal;
-        font-family: Verdana, sans-serif;
-    }
-    div {
-        font-size: 14px;
-        padding:0px; margin:0px;
-        font-family: Arial;
-        font-weight: bold;
-        text-transform: none;
-    }
-    ul {
-        padding-top:0px; margin-top:0px
-    }
-    div#wasm {
-      margin-left:
-    }
-    #google_translate_element {
+
+    a { color: inherit; text-decoration: none; }
+
+    /* ── Animated background grid ── */
+    body::before {
+      content: '';
       position: fixed;
-      top: 10px;
-      right: 10px;
-      z-index: 1000;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(59,130,246,.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(59,130,246,.04) 1px, transparent 1px);
+      background-size: 60px 60px;
+      pointer-events: none;
+      z-index: 0;
     }
-    #google_translate_element select {
-      background: rgba(0,0,0,0.7);
-      color: white;
-      border: 1px solid #555;
-      border-radius: 4px;
-      padding: 4px 8px;
-      font-size: 13px;
+
+    /* ── Navbar ── */
+    nav {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      z-index: 100;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 1rem 2.5rem;
+      background: rgba(4,6,15,.8);
+      backdrop-filter: blur(16px);
+      border-bottom: 1px solid var(--border);
     }
-    .goog-te-gadget-simple {
-      background: rgba(0,0,0,0.7) !important;
-      border: 1px solid #555 !important;
-      border-radius: 4px !important;
-      font-size: 13px !important;
+
+    .nav-logo {
+      display: flex;
+      align-items: center;
+      gap: .6rem;
+      font-size: 1.25rem;
+      font-weight: 700;
+      letter-spacing: -.02em;
     }
-    .goog-te-gadget-simple span {
-      color: white !important;
+
+    .nav-logo span { color: var(--accent); }
+
+    .nav-logo svg {
+      width: 32px; height: 32px;
+      filter: drop-shadow(0 0 8px var(--accent));
     }
-    .goog-te-banner-frame { display: none; }
-    body { top: 0 !important; }
-    #chatbox {
-      position: fixed; bottom: 20px; right: 20px;
-      width: 380px; max-height: 500px;
-      background: rgba(0,0,0,0.85);
-      border: 1px solid rgba(255,255,255,0.2);
-      border-radius: 12px;
-      display: flex; flex-direction: column;
-      font-family: Arial, sans-serif;
-      z-index: 999;
+
+    .nav-links {
+      display: flex;
+      gap: 2rem;
+      list-style: none;
+    }
+
+    .nav-links a {
+      color: var(--muted);
+      font-size: .9rem;
+      transition: color .2s;
+    }
+    .nav-links a:hover { color: var(--text); }
+
+    .nav-cta {
+      background: var(--accent);
+      color: #fff;
+      padding: .5rem 1.4rem;
+      border-radius: 999px;
+      font-size: .9rem;
+      font-weight: 600;
+      transition: box-shadow .2s, transform .15s;
+    }
+    .nav-cta:hover {
+      box-shadow: 0 0 20px var(--glow);
+      transform: translateY(-1px);
+    }
+
+    /* ── Hero ── */
+    .hero {
+      position: relative;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 8rem 2rem 5rem;
+      z-index: 1;
+    }
+
+    .hero-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: .5rem;
+      padding: .35rem 1rem;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: rgba(59,130,246,.08);
+      font-size: .78rem;
+      color: var(--accent);
+      font-weight: 600;
+      letter-spacing: .05em;
+      text-transform: uppercase;
+      margin-bottom: 1.5rem;
+    }
+
+    .hero-badge .dot {
+      width: 7px; height: 7px;
+      border-radius: 50%;
+      background: var(--accent);
+      animation: pulse 1.5s ease-in-out infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50%       { opacity: .5; transform: scale(.8); }
+    }
+
+    .hero h1 {
+      font-size: clamp(2.6rem, 7vw, 5.5rem);
+      font-weight: 800;
+      line-height: 1.1;
+      letter-spacing: -.03em;
+      max-width: 900px;
+      margin-bottom: 1.5rem;
+    }
+
+    .hero h1 .gradient {
+      background: linear-gradient(135deg, var(--accent), var(--accent2), var(--accent3));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .hero p {
+      font-size: 1.15rem;
+      color: var(--muted);
+      max-width: 600px;
+      margin-bottom: 2.5rem;
+    }
+
+    .hero-buttons {
+      display: flex;
+      gap: 1rem;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      gap: .5rem;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      color: #fff;
+      padding: .85rem 2rem;
+      border-radius: 999px;
+      font-weight: 700;
+      font-size: .95rem;
+      transition: box-shadow .2s, transform .15s;
+    }
+    .btn-primary:hover {
+      box-shadow: 0 0 32px var(--glow);
+      transform: translateY(-2px);
+    }
+
+    .btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      gap: .5rem;
+      background: transparent;
+      color: var(--text);
+      padding: .85rem 2rem;
+      border-radius: 999px;
+      font-weight: 600;
+      font-size: .95rem;
+      border: 1px solid var(--border);
+      transition: background .2s, border-color .2s, transform .15s;
+    }
+    .btn-secondary:hover {
+      background: rgba(255,255,255,.04);
+      border-color: rgba(99,179,237,.35);
+      transform: translateY(-2px);
+    }
+
+    /* Floating orbs */
+    .orb {
+      position: absolute;
+      border-radius: 50%;
+      filter: blur(90px);
+      pointer-events: none;
+      z-index: 0;
+    }
+    .orb-1 {
+      width: 500px; height: 500px;
+      background: radial-gradient(circle, rgba(59,130,246,.18), transparent 70%);
+      top: -100px; left: -150px;
+    }
+    .orb-2 {
+      width: 400px; height: 400px;
+      background: radial-gradient(circle, rgba(139,92,246,.2), transparent 70%);
+      bottom: 0; right: -100px;
+    }
+
+    /* Stats strip */
+    .stats {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      justify-content: center;
+      gap: 3rem;
+      flex-wrap: wrap;
+      padding: 3rem 2rem;
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+      background: rgba(13,20,40,.5);
+    }
+
+    .stat-item { text-align: center; }
+
+    .stat-item .number {
+      font-size: 2.2rem;
+      font-weight: 800;
+      background: linear-gradient(135deg, var(--accent), var(--accent3));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .stat-item .label {
+      font-size: .85rem;
+      color: var(--muted);
+      margin-top: .2rem;
+    }
+
+    /* ── Section common ── */
+    section { position: relative; z-index: 1; }
+
+    .section-label {
+      display: inline-block;
+      font-size: .75rem;
+      font-weight: 700;
+      letter-spacing: .1em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: .75rem;
+    }
+
+    .section-title {
+      font-size: clamp(1.8rem, 4vw, 2.8rem);
+      font-weight: 800;
+      letter-spacing: -.02em;
+      line-height: 1.2;
+      margin-bottom: 1rem;
+    }
+
+    .section-sub {
+      color: var(--muted);
+      font-size: 1.05rem;
+      max-width: 560px;
+      margin: 0 auto;
+    }
+
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 0 2rem;
+    }
+
+    /* ── Features ── */
+    .features {
+      padding: 7rem 0;
+      background: var(--bg2);
+    }
+
+    .features-header {
+      text-align: center;
+      margin-bottom: 4rem;
+    }
+
+    .features-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 1.5rem;
+    }
+
+    .feature-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 1.25rem;
+      padding: 2rem;
+      transition: border-color .25s, transform .2s, box-shadow .25s;
+      position: relative;
       overflow: hidden;
-      text-transform: none;
     }
-    #chatbox #chat-header {
-      padding: 10px 14px;
-      font-size: 14px; font-weight: bold;
-      background: rgba(255,255,255,0.08);
-      border-bottom: 1px solid rgba(255,255,255,0.1);
-      cursor: pointer;
-      user-select: none;
-      display: flex; justify-content: space-between;
+
+    .feature-card::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      opacity: 0;
+      transition: opacity .25s;
     }
-    #chatbox #chat-messages {
-      flex: 1; overflow-y: auto;
-      padding: 10px 14px;
-      font-size: 13px; line-height: 1.5;
-      min-height: 120px; max-height: 340px;
+
+    .feature-card:hover {
+      border-color: rgba(99,179,237,.4);
+      transform: translateY(-4px);
+      box-shadow: 0 20px 40px rgba(0,0,0,.4), 0 0 0 1px rgba(59,130,246,.15);
     }
-    #chatbox #chat-messages .msg {
-      margin-bottom: 8px;
-      padding: 6px 10px;
-      border-radius: 8px;
-      max-width: 85%;
-      word-wrap: break-word;
+
+    .feature-card:hover::before { opacity: .04; }
+
+    .feature-icon {
+      width: 52px; height: 52px;
+      border-radius: .9rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.5rem;
+      margin-bottom: 1.25rem;
+      position: relative;
+      z-index: 1;
     }
-    #chatbox #chat-messages .user-msg {
-      background: rgba(30,100,200,0.5);
-      align-self: flex-end;
+
+    .feature-card h3 {
+      font-size: 1.1rem;
+      font-weight: 700;
+      margin-bottom: .5rem;
+      position: relative;
+      z-index: 1;
+    }
+
+    .feature-card p {
+      color: var(--muted);
+      font-size: .9rem;
+      line-height: 1.65;
+      position: relative;
+      z-index: 1;
+    }
+
+    /* ── Use Cases ── */
+    .usecases {
+      padding: 7rem 0;
+    }
+
+    .usecases-header { text-align: center; margin-bottom: 4rem; }
+
+    .usecases-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 1.25rem;
+    }
+
+    .usecase-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 1rem;
+      padding: 1.75rem;
+      display: flex;
+      flex-direction: column;
+      gap: .75rem;
+      transition: border-color .2s, transform .2s;
+    }
+
+    .usecase-card:hover {
+      border-color: rgba(99,179,237,.35);
+      transform: translateY(-3px);
+    }
+
+    .usecase-tag {
+      font-size: .72rem;
+      font-weight: 700;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+      padding: .25rem .65rem;
+      border-radius: 999px;
+      display: inline-block;
+      width: fit-content;
+    }
+
+    .usecase-card h3 { font-size: 1rem; font-weight: 700; }
+    .usecase-card p  { color: var(--muted); font-size: .88rem; line-height: 1.6; }
+
+    /* ── How it works ── */
+    .howit {
+      padding: 7rem 0;
+      background: var(--bg2);
+    }
+
+    .howit-header { text-align: center; margin-bottom: 4rem; }
+
+    .steps {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 2rem;
+      position: relative;
+    }
+
+    .step {
+      text-align: center;
+      padding: 2rem 1.5rem;
+      border-radius: 1.25rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      position: relative;
+    }
+
+    .step-number {
+      width: 48px; height: 48px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1rem;
+      font-weight: 800;
+      margin: 0 auto 1.25rem;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+    }
+
+    .step h3 { font-size: 1rem; font-weight: 700; margin-bottom: .5rem; }
+    .step p  { color: var(--muted); font-size: .88rem; line-height: 1.6; }
+
+    /* ── Testimonials ── */
+    .testimonials {
+      padding: 7rem 0;
+    }
+
+    .testimonials-header { text-align: center; margin-bottom: 4rem; }
+
+    .testimonials-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 1.5rem;
+    }
+
+    .testimonial-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 1.25rem;
+      padding: 2rem;
+    }
+
+    .stars { color: #fbbf24; font-size: 1rem; margin-bottom: 1rem; letter-spacing: .1em; }
+
+    .testimonial-card p {
+      color: var(--muted);
+      font-size: .92rem;
+      line-height: 1.7;
+      margin-bottom: 1.5rem;
+      font-style: italic;
+    }
+
+    .testimonial-author {
+      display: flex;
+      align-items: center;
+      gap: .9rem;
+    }
+
+    .avatar {
+      width: 42px; height: 42px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: .9rem;
+      flex-shrink: 0;
+    }
+
+    .author-name { font-size: .9rem; font-weight: 700; }
+    .author-role { font-size: .78rem; color: var(--muted); }
+
+    /* ── Pricing ── */
+    .pricing {
+      padding: 7rem 0;
+      background: var(--bg2);
+    }
+
+    .pricing-header { text-align: center; margin-bottom: 4rem; }
+
+    .pricing-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 1.5rem;
+      align-items: start;
+      max-width: 960px;
+      margin: 0 auto;
+    }
+
+    .pricing-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 1.5rem;
+      padding: 2.5rem;
+      position: relative;
+      transition: transform .2s;
+    }
+
+    .pricing-card:hover { transform: translateY(-4px); }
+
+    .pricing-card.featured {
+      border-color: var(--accent);
+      box-shadow: 0 0 40px rgba(59,130,246,.15);
+    }
+
+    .pricing-badge {
+      position: absolute;
+      top: -13px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      color: #fff;
+      font-size: .72rem;
+      font-weight: 700;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+      padding: .3rem .9rem;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    .plan-name {
+      font-size: 1rem;
+      font-weight: 700;
+      color: var(--muted);
+      margin-bottom: .5rem;
+    }
+
+    .plan-price {
+      font-size: 3rem;
+      font-weight: 800;
+      letter-spacing: -.03em;
+      line-height: 1;
+      margin-bottom: .4rem;
+    }
+
+    .plan-price sup { font-size: 1.5rem; vertical-align: super; }
+    .plan-period { font-size: .85rem; color: var(--muted); margin-bottom: 1.75rem; }
+
+    .plan-features {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: .75rem;
+      margin-bottom: 2rem;
+    }
+
+    .plan-features li {
+      display: flex;
+      align-items: center;
+      gap: .6rem;
+      font-size: .9rem;
+      color: var(--muted);
+    }
+
+    .plan-features li .check {
+      width: 18px; height: 18px;
+      border-radius: 50%;
+      background: rgba(59,130,246,.15);
+      color: var(--accent);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: .65rem;
+      flex-shrink: 0;
+    }
+
+    .plan-btn {
+      display: block;
+      text-align: center;
+      padding: .85rem;
+      border-radius: 999px;
+      font-weight: 700;
+      font-size: .9rem;
+      transition: transform .15s, box-shadow .2s;
+    }
+
+    .plan-btn.outline {
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+    .plan-btn.outline:hover { background: rgba(255,255,255,.04); transform: translateY(-1px); }
+
+    .plan-btn.filled {
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      color: #fff;
+    }
+    .plan-btn.filled:hover { box-shadow: 0 0 24px var(--glow); transform: translateY(-1px); }
+
+    /* ── CTA ── */
+    .cta {
+      padding: 7rem 2rem;
+      text-align: center;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .cta .orb-cta {
+      position: absolute;
+      width: 600px; height: 600px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(59,130,246,.12), transparent 70%);
+      top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      filter: blur(60px);
+    }
+
+    .cta-inner { position: relative; z-index: 1; }
+
+    .cta h2 {
+      font-size: clamp(2rem, 5vw, 3.5rem);
+      font-weight: 800;
+      letter-spacing: -.03em;
+      margin-bottom: 1.25rem;
+    }
+
+    .cta p {
+      color: var(--muted);
+      font-size: 1.1rem;
+      margin-bottom: 2.5rem;
+      max-width: 500px;
       margin-left: auto;
+      margin-right: auto;
     }
-    #chatbox #chat-messages .ai-msg {
-      background: rgba(255,255,255,0.1);
-      align-self: flex-start;
+
+    /* ── Footer ── */
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 4rem 2rem 2rem;
+      position: relative;
+      z-index: 1;
     }
-    #chatbox #chat-input-area {
-      display: flex; gap: 6px;
-      padding: 8px 10px;
-      border-top: 1px solid rgba(255,255,255,0.1);
+
+    .footer-top {
+      display: grid;
+      grid-template-columns: 2fr repeat(3, 1fr);
+      gap: 3rem;
+      margin-bottom: 3rem;
     }
-    #chatbox #chat-input-area input {
-      flex: 1;
-      padding: 8px 10px;
-      border-radius: 6px; border: 1px solid rgba(255,255,255,0.2);
-      background: rgba(255,255,255,0.05);
-      color: white;
-      font-size: 13px;
-      outline: none;
+
+    .footer-brand p {
+      color: var(--muted);
+      font-size: .88rem;
+      line-height: 1.65;
+      margin-top: .75rem;
+      max-width: 280px;
     }
-    #chatbox #chat-input-area input::placeholder { color: #888; }
-    #chatbox #chat-input-area button {
-      padding: 8px 14px;
-      border: none; border-radius: 6px;
-      background: rgba(30,100,200,0.7);
-      color: white; font-size: 13px; font-weight: bold;
-      cursor: pointer;
+
+    .footer-col h4 {
+      font-size: .85rem;
+      font-weight: 700;
+      letter-spacing: .05em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 1rem;
     }
-    #chatbox #chat-input-area button:hover {
-      background: rgba(30,100,200,0.9);
+
+    .footer-col ul {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: .6rem;
+    }
+
+    .footer-col ul a {
+      color: var(--muted);
+      font-size: .88rem;
+      transition: color .2s;
+    }
+    .footer-col ul a:hover { color: var(--text); }
+
+    .footer-bottom {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 1rem;
+      padding-top: 2rem;
+      border-top: 1px solid var(--border);
+      font-size: .82rem;
+      color: var(--muted);
+    }
+
+    /* ── Scroll animations ── */
+    .reveal {
+      opacity: 0;
+      transform: translateY(28px);
+      transition: opacity .6s ease, transform .6s ease;
+    }
+    .reveal.visible {
+      opacity: 1;
+      transform: none;
+    }
+
+    /* ── Responsive ── */
+    @media (max-width: 768px) {
+      nav { padding: 1rem 1.25rem; }
+      .nav-links { display: none; }
+
+      .footer-top {
+        grid-template-columns: 1fr 1fr;
+      }
+
+      .footer-brand { grid-column: 1 / -1; }
+    }
+
+    @media (max-width: 480px) {
+      .footer-top { grid-template-columns: 1fr; }
+      .hero-buttons { flex-direction: column; align-items: center; }
     }
   </style>
-  <script>
-      // WASM
-      fetch('fib.wasm')
-      .then(response => response.arrayBuffer())
-      .then(bytes => WebAssembly.instantiate(bytes, { imports: {} }))
-      .then(results => {
-          window.fib = results.instance.exports.fib;
-          console.log('WASM loaded. You can now call fib(n).');
-      })
-      .catch(err => console.error('Failed to load WASM:', err));
-  </script>
-  <script>
-      // UI
-      let count = 0;
-      const increment = () => {
-        count++;
-        document.getElementById("number").textContent = count;
-        document.getElementById("fib").textContent = fib(count);
-        console.log(fib(count))
-      };
-      const decrement = () => {
-        count--;
-        if(count < 0) count = 0;
-        document.getElementById("number").textContent = count;
-        document.getElementById("fib").textContent = fib(count);
-        console.log(fib(count))
-      };
-    </script>
-    <script>
-      function googleTranslateElementInit() {
-        new google.translate.TranslateElement({
-          pageLanguage: 'en',
-          autoDisplay: false,
-          includedLanguages: 'af,sq,am,ar,hy,az,eu,be,bn,bs,bg,ca,ceb,zh-CN,zh-TW,co,hr,cs,da,nl,eo,et,fi,fr,fy,gl,ka,de,el,gu,ht,ha,haw,he,hi,hmn,hu,is,ig,id,ga,it,ja,jw,kn,kk,km,rw,ko,ku,ky,lo,la,lv,lt,lb,mk,mg,ms,ml,mt,mi,mr,mn,my,ne,no,ny,or,ps,fa,pl,pt,pa,ro,ru,sm,gd,sr,st,sn,sd,si,sk,sl,so,es,su,sw,sv,tl,tg,ta,tt,te,th,tr,tk,uk,ur,ug,uz,vi,cy,xh,yi,yo,zu',
-          layout: google.translate.TranslateElement.InlineLayout.SIMPLE
-        }, 'google_translate_element');
-      }
-    </script>
-    <script src="//translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
 </head>
 <body>
-<canvas id="mars-canvas"></canvas>
-<div id="google_translate_element"></div>
-<script>
-(function(){
-  const c = document.getElementById('mars-canvas');
-  const ctx = c.getContext('2d');
-  function resize(){ c.width = window.innerWidth; c.height = window.innerHeight; }
-  resize();
-  window.addEventListener('resize', resize);
-  const cx = () => c.width - r() +80, cy = () => c.height/2;
-  const r = () => Math.min(c.width, c.height) / 2 * 0.9;
-  let t = 0;
-  function draw(){
-    const w = c.width, h = c.height;
-    const x = cx(), y = cy(), scale = r() / 300;
-    ctx.clearRect(0, 0, w, h);
-    ctx.fillStyle = '#000';
-    ctx.fillRect(0, 0, w, h);
-    // Sun
-    ctx.beginPath(); ctx.arc(x, y, 20*scale, 0, Math.PI*2);
-    ctx.fillStyle = '#FFD700'; ctx.fill();
-    // Orbits
-    ctx.strokeStyle = 'rgba(255,255,255,0.8)';
-    ctx.beginPath(); ctx.arc(x, y, 120*scale, 0, Math.PI*2); ctx.stroke();
-    ctx.beginPath(); ctx.arc(x, y, 190*scale, 0, Math.PI*2); ctx.stroke();
-    // Earth
-    const ex = x + 120*scale*Math.cos(t), ey = y + 120*scale*Math.sin(t);
-    ctx.beginPath(); ctx.arc(ex, ey, 8*scale, 0, Math.PI*2);
-    ctx.fillStyle = '#4FA3E0'; ctx.fill();
-    // Mars
-    const mx = x + 190*scale*Math.cos(t*0.531), my = y + 190*scale*Math.sin(t*0.531);
-    ctx.beginPath(); ctx.arc(mx, my, 6*scale, 0, Math.PI*2);
-    ctx.fillStyle = '#C1440E'; ctx.fill();
-    // Labels
-    ctx.fillStyle = '#fff'; ctx.font = (12*scale)+'px sans-serif';
-    ctx.fillText('Earth', ex+10*scale, ey);
-    ctx.fillText('Mars', mx+8*scale, my);
-    t += 0.01;
-    requestAnimationFrame(draw);
-  }
-  draw();
-})();
-</script>
-<h1>AI ⟫ Robotics ⟫ Mars</h1>
-    <div style="text-transform:uppercase;">
-	<a href="bitcoin:bc1qukzzrcna263n5k2xpxjlg8q73lk489sd859mgk">
-	  ₿ bc1qukzzrcna263n5k2xpxjlg8q73lk489sd859mgk
-  </a>
-    ETH 0x135bf9373d8426D28F1Ea55FCe1f4F908C9C252f
-    ACH 031101334 411066007590<br/>
-    1722 14th St, Plano, TX 75074
-       <a href="https://www.linkedin.com/in/khalid-shaikh-793aa926/">
-            LinkedIn
-        </a>
-        <a href="sms://4697920081">
-            TXT
-        </a>
-        <a href="https://wa.me/4697920081">
-            WA
-        </a>
-        <a href="https://t.me/khalidjshaikh">
-            TG 
-        </a>
-        <a href="tel:4697920081">
-            469 792 0081
-        </a>
-        <a href="mailto:k@ruby.run">
-            k@ruby.run
-        </a>
-	<br/>
-    <a href="https://calendar.google.com/calendar/u/0?cid=a2hhbGVkLmouc2hhaWtoQGdtYWlsLmNvbQ">
-      https://calendar.google.com/calendar/u/0?cid=a2hhbGVkLmouc2hhaWtoQGdtYWlsLmNvbQ
-    </a><br/>
-    <a href="https://calendar.google.com/calendar/u/0/embed?src=khaled.j.shaikh@gmail.com&ctz=America/Chicago">
-      https://calendar.google.com/calendar/u/0/embed?src=khaled.j.shaikh@gmail.com&ctz=America/Chicago    
-    </a>
+
+  <!-- ── Navbar ── -->
+  <nav>
+    <div class="nav-logo">
+      <!-- Brain / neural SVG icon -->
+      <svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <circle cx="16" cy="16" r="15" stroke="#3b82f6" stroke-width="1.5"/>
+        <circle cx="16" cy="16" r="4" fill="#3b82f6"/>
+        <line x1="16" y1="12" x2="16" y2="4"  stroke="#3b82f6" stroke-width="1.5" stroke-linecap="round"/>
+        <line x1="16" y1="20" x2="16" y2="28" stroke="#3b82f6" stroke-width="1.5" stroke-linecap="round"/>
+        <line x1="12" y1="16" x2="4"  y2="16" stroke="#3b82f6" stroke-width="1.5" stroke-linecap="round"/>
+        <line x1="20" y1="16" x2="28" y2="16" stroke="#3b82f6" stroke-width="1.5" stroke-linecap="round"/>
+        <line x1="13.17" y1="13.17" x2="7.51"  y2="7.51"  stroke="#8b5cf6" stroke-width="1.2" stroke-linecap="round"/>
+        <line x1="18.83" y1="18.83" x2="24.49" y2="24.49" stroke="#8b5cf6" stroke-width="1.2" stroke-linecap="round"/>
+        <line x1="18.83" y1="13.17" x2="24.49" y2="7.51"  stroke="#06b6d4" stroke-width="1.2" stroke-linecap="round"/>
+        <line x1="13.17" y1="18.83" x2="7.51"  y2="24.49" stroke="#06b6d4" stroke-width="1.2" stroke-linecap="round"/>
+      </svg>
+      Artificial<span>Intelligence</span>
     </div>
-    <!--
-    <div id="chatbox">
-      <div id="chat-header"><span>AI Assistant</span><span style="opacity:0.5">minimax-m3</span></div>
-      <div id="chat-messages">
-        <div class="msg ai-msg">Hello! How can I help you today?</div>
+
+    <ul class="nav-links">
+      <li><a href="#features">Features</a></li>
+      <li><a href="#usecases">Use Cases</a></li>
+      <li><a href="#how-it-works">How It Works</a></li>
+      <li><a href="#pricing">Pricing</a></li>
+    </ul>
+
+    <a href="#cta" class="nav-cta">Get Started</a>
+  </nav>
+
+  <!-- ── Hero ── -->
+  <section class="hero">
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+
+    <div class="hero-badge">
+      <span class="dot"></span> Now in Public Beta
+    </div>
+
+    <h1>
+      The Intelligence Layer<br/>
+      for <span class="gradient">Every Product</span>
+    </h1>
+
+    <p>
+      Artificial Intelligence, Inc. gives your team production-ready AI — from language and vision models
+      to real-time inference, all through one unified API.
+    </p>
+
+    <div class="hero-buttons">
+      <a href="#cta" class="btn-primary">
+        <!-- arrow icon -->
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M3 8h10M9 4l4 4-4 4"/><path stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" d="M3 8h10M9 4l4 4-4 4"/></svg>
+        Start for Free
+      </a>
+      <a href="#how-it-works" class="btn-secondary">
+        See How It Works
+      </a>
+    </div>
+  </section>
+
+  <!-- ── Stats ── -->
+  <div class="stats">
+    <div class="stat-item reveal">
+      <div class="number">99.9%</div>
+      <div class="label">Uptime SLA</div>
+    </div>
+    <div class="stat-item reveal">
+      <div class="number">2.4B+</div>
+      <div class="label">Tokens Processed Daily</div>
+    </div>
+    <div class="stat-item reveal">
+      <div class="number">180ms</div>
+      <div class="label">Avg. Inference Latency</div>
+    </div>
+    <div class="stat-item reveal">
+      <div class="number">12,000+</div>
+      <div class="label">Teams Using Artificial Intelligence, Inc.</div>
+    </div>
+  </div>
+
+  <!-- ── Features ── -->
+  <section class="features" id="features">
+    <div class="container">
+      <div class="features-header reveal">
+        <span class="section-label">Core Capabilities</span>
+        <h2 class="section-title">Everything you need to ship AI</h2>
+        <p class="section-sub">
+          One platform, every modality. No stitching together five different vendors.
+        </p>
       </div>
-      <div id="chat-input-area">
-        <input id="chat-input" type="text" placeholder="Ask anything..." />
-        <button id="chat-send">Send</button>
+
+      <div class="features-grid">
+
+        <div class="feature-card reveal">
+          <div class="feature-icon" style="background:rgba(59,130,246,.15);">🧠</div>
+          <h3>Large Language Models</h3>
+          <p>Access state-of-the-art LLMs for text generation, summarization, Q&amp;A, code, and more — with streaming and function-calling built in.</p>
+        </div>
+
+        <div class="feature-card reveal">
+          <div class="feature-icon" style="background:rgba(139,92,246,.15);">👁️</div>
+          <h3>Vision &amp; Multimodal</h3>
+          <p>Analyze images, extract structured data, caption scenes, and run vision-language tasks through a single unified endpoint.</p>
+        </div>
+
+        <div class="feature-card reveal">
+          <div class="feature-icon" style="background:rgba(6,182,212,.15);">⚡</div>
+          <h3>Real-Time Inference</h3>
+          <p>Autoscaling GPU infrastructure delivers sub-200 ms p95 latency at any scale — from prototypes to millions of daily active users.</p>
+        </div>
+
+        <div class="feature-card reveal">
+          <div class="feature-icon" style="background:rgba(16,185,129,.15);">🔒</div>
+          <h3>Enterprise Security</h3>
+          <p>SOC 2 Type II, HIPAA-ready, and GDPR-compliant. Data is never used for model training without your explicit consent.</p>
+        </div>
+
+        <div class="feature-card reveal">
+          <div class="feature-icon" style="background:rgba(245,158,11,.15);">🔧</div>
+          <h3>Fine-Tuning &amp; RAG</h3>
+          <p>Customize foundation models on your own data in a few clicks. Combine with Retrieval-Augmented Generation for grounded, accurate outputs.</p>
+        </div>
+
+        <div class="feature-card reveal">
+          <div class="feature-icon" style="background:rgba(239,68,68,.15);">📊</div>
+          <h3>Observability</h3>
+          <p>Full request logging, latency traces, cost tracking, and anomaly alerts — all in a live dashboard or via the metrics API.</p>
+        </div>
+
       </div>
     </div>
-    <script type="module">
-      const messagesEl = document.getElementById('chat-messages');
-      const inputEl = document.getElementById('chat-input');
-      const sendBtn = document.getElementById('chat-send');
+  </section>
 
-      function addMessage(role, text) {
-        const div = document.createElement('div');
-        div.className = 'msg ' + (role === 'user' ? 'user-msg' : 'ai-msg');
-        div.textContent = text;
-        messagesEl.appendChild(div);
-        messagesEl.scrollTop = messagesEl.scrollHeight;
-      }
+  <!-- ── Use Cases ── -->
+  <section class="usecases" id="usecases">
+    <div class="container">
+      <div class="usecases-header reveal">
+        <span class="section-label">Use Cases</span>
+        <h2 class="section-title">Built for every industry</h2>
+        <p class="section-sub">From startups to Fortune 500s, teams use Artificial Intelligence, Inc. across every vertical.</p>
+      </div>
 
-      async function sendMessage() {
-        const text = inputEl.value.trim();
-        if (!text) return;
-        addMessage('user', text);
-        inputEl.value = '';
+      <div class="usecases-grid">
 
-        const thinking = document.createElement('div');
-        thinking.className = 'msg ai-msg';
-        thinking.textContent = '...';
-        messagesEl.appendChild(thinking);
+        <div class="usecase-card reveal">
+          <span class="usecase-tag" style="background:rgba(59,130,246,.12);color:#3b82f6;">Healthcare</span>
+          <h3>Clinical Documentation</h3>
+          <p>Auto-generate SOAP notes, ICD-10 codes, and discharge summaries from physician dictation — reducing admin time by 60%.</p>
+        </div>
 
-        try {
-          const response = await fetch("https://iai.lol/api/chat", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              model: "minimax-m3:cloud",
-              messages: [{ role: "user", content: text }],
-              stream: false
-            })
-          });
-          const data = await response.json();
-          thinking.textContent = data.message.content;
-        } catch (err) {
-          thinking.textContent = 'Error: ' + err.message;
+        <div class="usecase-card reveal">
+          <span class="usecase-tag" style="background:rgba(139,92,246,.12);color:#8b5cf6;">Finance</span>
+          <h3>Contract Intelligence</h3>
+          <p>Extract clauses, flag risk terms, and summarize NDAs and loan documents in seconds with 98%+ accuracy.</p>
+        </div>
+
+        <div class="usecase-card reveal">
+          <span class="usecase-tag" style="background:rgba(6,182,212,.12);color:#06b6d4;">E-commerce</span>
+          <h3>Personalized Search</h3>
+          <p>Replace keyword matching with semantic product search and recommendation engines powered by embedding models.</p>
+        </div>
+
+        <div class="usecase-card reveal">
+          <span class="usecase-tag" style="background:rgba(16,185,129,.12);color:#10b981;">Developer Tools</span>
+          <h3>AI Code Review</h3>
+          <p>Catch bugs, suggest refactors, and enforce style guides automatically on every pull request.</p>
+        </div>
+
+        <div class="usecase-card reveal">
+          <span class="usecase-tag" style="background:rgba(245,158,11,.12);color:#f59e0b;">Education</span>
+          <h3>Adaptive Learning</h3>
+          <p>Generate personalized quizzes, explain complex topics at the right depth, and provide real-time tutoring.</p>
+        </div>
+
+        <div class="usecase-card reveal">
+          <span class="usecase-tag" style="background:rgba(239,68,68,.12);color:#ef4444;">Customer Support</span>
+          <h3>Intelligent Agents</h3>
+          <p>Deploy autonomous support agents that resolve tier-1 tickets, escalate intelligently, and learn from every interaction.</p>
+        </div>
+
+      </div>
+    </div>
+  </section>
+
+  <!-- ── How It Works ── -->
+  <section class="howit" id="how-it-works">
+    <div class="container">
+      <div class="howit-header reveal">
+        <span class="section-label">How It Works</span>
+        <h2 class="section-title">From zero to production in minutes</h2>
+        <p class="section-sub">Artificial Intelligence, Inc. is designed to get out of your way so you can ship faster.</p>
+      </div>
+
+      <div class="steps">
+        <div class="step reveal">
+          <div class="step-number">1</div>
+          <h3>Create an Account</h3>
+          <p>Sign up and generate your API key in under 30 seconds. No credit card required for the free tier.</p>
+        </div>
+        <div class="step reveal">
+          <div class="step-number">2</div>
+          <h3>Choose Your Model</h3>
+          <p>Browse the model catalog — LLMs, vision, embeddings, speech — and pick the right tool for your task.</p>
+        </div>
+        <div class="step reveal">
+          <div class="step-number">3</div>
+          <h3>Call the API</h3>
+          <p>Send your first request in one line of code. SDKs available for Python, TypeScript, Go, and REST.</p>
+        </div>
+        <div class="step reveal">
+          <div class="step-number">4</div>
+          <h3>Monitor &amp; Scale</h3>
+          <p>Watch usage, latency, and cost in real time. Scale to billions of requests with zero infrastructure work.</p>
+        </div>
+      </div>
+
+      <!-- Code snippet -->
+      <div class="reveal" style="margin-top:3rem;">
+        <div style="
+          background:#060b16;
+          border:1px solid var(--border);
+          border-radius:1rem;
+          padding:1.5rem 2rem;
+          font-family:'Courier New',monospace;
+          font-size:.88rem;
+          line-height:1.8;
+          overflow-x:auto;
+          max-width:700px;
+          margin:0 auto;
+        ">
+          <div style="display:flex;gap:.5rem;margin-bottom:1rem;">
+            <span style="width:12px;height:12px;border-radius:50%;background:#ef4444;display:inline-block;"></span>
+            <span style="width:12px;height:12px;border-radius:50%;background:#f59e0b;display:inline-block;"></span>
+            <span style="width:12px;height:12px;border-radius:50%;background:#10b981;display:inline-block;"></span>
+          </div>
+          <span style="color:#8b5cf6;">import</span>
+          <span style="color:#e2e8f0;"> ArtificialIntelligence </span>
+          <span style="color:#8b5cf6;">from</span>
+          <span style="color:#fbbf24;"> 'neuralcore'</span><br/><br/>
+          <span style="color:#8b5cf6;">const</span>
+          <span style="color:#06b6d4;"> nc </span>
+          <span style="color:#e2e8f0;">= </span>
+          <span style="color:#8b5cf6;">new</span>
+          <span style="color:#3b82f6;"> ArtificialIntelligence</span>
+          <span style="color:#e2e8f0;">({ apiKey: process.env.</span>
+          <span style="color:#06b6d4;">NC_API_KEY</span>
+          <span style="color:#e2e8f0;"> })</span><br/><br/>
+          <span style="color:#8b5cf6;">const</span>
+          <span style="color:#06b6d4;"> response </span>
+          <span style="color:#e2e8f0;">= </span>
+          <span style="color:#8b5cf6;">await</span>
+          <span style="color:#e2e8f0;"> nc.chat.complete({</span><br/>
+          <span style="color:#e2e8f0;">&nbsp;&nbsp;model: </span>
+          <span style="color:#fbbf24;">'nc-ultra'</span>
+          <span style="color:#e2e8f0;">,</span><br/>
+          <span style="color:#e2e8f0;">&nbsp;&nbsp;messages: [{ role: </span>
+          <span style="color:#fbbf24;">'user'</span>
+          <span style="color:#e2e8f0;">, content: </span>
+          <span style="color:#fbbf24;">'Explain quantum entanglement simply.'</span>
+          <span style="color:#e2e8f0;"> }]</span><br/>
+          <span style="color:#e2e8f0;">})</span><br/><br/>
+          <span style="color:#94a3b8;">// → { message: "Quantum entanglement is …", tokens: 142 }</span>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ── Testimonials ── -->
+  <section class="testimonials" id="testimonials">
+    <div class="container">
+      <div class="testimonials-header reveal">
+        <span class="section-label">Testimonials</span>
+        <h2 class="section-title">Trusted by builders worldwide</h2>
+      </div>
+
+      <div class="testimonials-grid">
+
+        <div class="testimonial-card reveal">
+          <div class="stars">★★★★★</div>
+          <p>"We replaced three separate AI vendors with Artificial Intelligence, Inc. The latency dropped by 40% and our infra bill halved. It's the first platform that actually delivered on the demo."</p>
+          <div class="testimonial-author">
+            <div class="avatar" style="background:rgba(59,130,246,.2);color:#3b82f6;">SA</div>
+            <div>
+              <div class="author-name">Sarah Ahmed</div>
+              <div class="author-role">CTO, Meridian Health</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="testimonial-card reveal">
+          <div class="stars">★★★★★</div>
+          <p>"Integration took one afternoon. The fine-tuning pipeline is clean, the docs are excellent, and the support team responds in minutes. Genuinely impressive."</p>
+          <div class="testimonial-author">
+            <div class="avatar" style="background:rgba(139,92,246,.2);color:#8b5cf6;">JL</div>
+            <div>
+              <div class="author-name">James Liu</div>
+              <div class="author-role">Lead Engineer, Vela Labs</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="testimonial-card reveal">
+          <div class="stars">★★★★★</div>
+          <p>"We serve 2 million users. Artificial Intelligence, Inc. autoscales flawlessly without us touching a single slider. The observability dashboard alone is worth the subscription."</p>
+          <div class="testimonial-author">
+            <div class="avatar" style="background:rgba(6,182,212,.2);color:#06b6d4;">MR</div>
+            <div>
+              <div class="author-name">Maria Reyes</div>
+              <div class="author-role">VP Product, ShopStream</div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </section>
+
+  <!-- ── Pricing ── -->
+  <section class="pricing" id="pricing">
+    <div class="container">
+      <div class="pricing-header reveal">
+        <span class="section-label">Pricing</span>
+        <h2 class="section-title">Simple, transparent pricing</h2>
+        <p class="section-sub">Start free, pay as you grow. No hidden fees, no surprise bills.</p>
+      </div>
+
+      <div class="pricing-grid">
+
+        <div class="pricing-card reveal">
+          <div class="plan-name">Starter</div>
+          <div class="plan-price"><sup>$</sup>0</div>
+          <div class="plan-period">Forever free</div>
+          <ul class="plan-features">
+            <li><span class="check">✓</span> 1M tokens / month</li>
+            <li><span class="check">✓</span> 3 models included</li>
+            <li><span class="check">✓</span> Community support</li>
+            <li><span class="check">✓</span> Public API access</li>
+          </ul>
+          <a href="#cta" class="plan-btn outline">Get Started Free</a>
+        </div>
+
+        <div class="pricing-card featured reveal">
+          <div class="pricing-badge">Most Popular</div>
+          <div class="plan-name">Pro</div>
+          <div class="plan-price"><sup>$</sup>49</div>
+          <div class="plan-period">per month</div>
+          <ul class="plan-features">
+            <li><span class="check">✓</span> 50M tokens / month</li>
+            <li><span class="check">✓</span> All models + early access</li>
+            <li><span class="check">✓</span> Fine-tuning (3 jobs)</li>
+            <li><span class="check">✓</span> Priority support</li>
+            <li><span class="check">✓</span> Advanced analytics</li>
+          </ul>
+          <a href="#cta" class="plan-btn filled">Start Pro Trial</a>
+        </div>
+
+        <div class="pricing-card reveal">
+          <div class="plan-name">Enterprise</div>
+          <div class="plan-price" style="font-size:2rem;">Custom</div>
+          <div class="plan-period">Volume pricing</div>
+          <ul class="plan-features">
+            <li><span class="check">✓</span> Unlimited tokens</li>
+            <li><span class="check">✓</span> Dedicated compute</li>
+            <li><span class="check">✓</span> SSO &amp; RBAC</li>
+            <li><span class="check">✓</span> SLA guarantee</li>
+            <li><span class="check">✓</span> 24/7 dedicated support</li>
+          </ul>
+          <a href="#cta" class="plan-btn outline">Contact Sales</a>
+        </div>
+
+      </div>
+    </div>
+  </section>
+
+  <!-- ── CTA ── -->
+  <section class="cta" id="cta">
+    <div class="orb-cta"></div>
+    <div class="cta-inner">
+      <h2>Ready to build with AI?</h2>
+      <p>Join 12,000+ teams already using Artificial Intelligence, Inc. to ship smarter products, faster.</p>
+      <div class="hero-buttons" style="justify-content:center;">
+        <a href="#" class="btn-primary">Create Free Account</a>
+        <a href="#" class="btn-secondary">Talk to Sales</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── Footer ── -->
+  <footer>
+    <div class="container">
+      <div class="footer-top">
+        <div class="footer-brand">
+          <div class="nav-logo" style="font-size:1.1rem;">
+            <svg width="26" height="26" viewBox="0 0 32 32" fill="none">
+              <circle cx="16" cy="16" r="15" stroke="#3b82f6" stroke-width="1.5"/>
+              <circle cx="16" cy="16" r="4" fill="#3b82f6"/>
+              <line x1="16" y1="12" x2="16" y2="4"  stroke="#3b82f6" stroke-width="1.5" stroke-linecap="round"/>
+              <line x1="16" y1="20" x2="16" y2="28" stroke="#3b82f6" stroke-width="1.5" stroke-linecap="round"/>
+              <line x1="12" y1="16" x2="4"  y2="16" stroke="#3b82f6" stroke-width="1.5" stroke-linecap="round"/>
+              <line x1="20" y1="16" x2="28" y2="16" stroke="#3b82f6" stroke-width="1.5" stroke-linecap="round"/>
+            </svg>
+            Artificial<span>Intelligence</span>
+          </div>
+          <p>The AI infrastructure platform for teams that want to move fast without breaking things.</p>
+        </div>
+
+        <div class="footer-col">
+          <h4>Product</h4>
+          <ul>
+            <li><a href="#features">Features</a></li>
+            <li><a href="#pricing">Pricing</a></li>
+            <li><a href="#">Model Catalog</a></li>
+            <li><a href="#">API Docs</a></li>
+            <li><a href="#">Status</a></li>
+          </ul>
+        </div>
+
+        <div class="footer-col">
+          <h4>Company</h4>
+          <ul>
+            <li><a href="#">About</a></li>
+            <li><a href="#">Blog</a></li>
+            <li><a href="#">Careers</a></li>
+            <li><a href="#">Press</a></li>
+          </ul>
+        </div>
+
+        <div class="footer-col">
+          <h4>Legal</h4>
+          <ul>
+            <li><a href="#">Privacy Policy</a></li>
+            <li><a href="#">Terms of Service</a></li>
+            <li><a href="#">Security</a></li>
+            <li><a href="#">Cookie Policy</a></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="footer-bottom">
+        <span>© 2026 Artificial Intelligence, Inc. All rights reserved.</span>
+        <span>Built with ♥ for the AI-native era</span>
+      </div>
+    </div>
+  </footer>
+
+  <!-- ── Scroll-reveal script ── -->
+  <script>
+    const reveals = document.querySelectorAll('.reveal');
+
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add('visible');
+          observer.unobserve(entry.target);
         }
-        messagesEl.scrollTop = messagesEl.scrollHeight;
-      }
+      });
+    }, { threshold: 0.12 });
 
-      sendBtn.addEventListener('click', sendMessage);
-      inputEl.addEventListener('keydown', e => { if (e.key === 'Enter') sendMessage(); });
-    </script>-->
-    <hr/>
-    <div style="font-size: 14px; text-transform:uppercase;">[<a href="apt.html">apt</a> 2026-07-03 01:31 UTC] [<a href="brew.html">brew</a> 2026-07-03 01:10 UTC] [<a href="choco.html">choco</a> 2026-07-03 01:43 UTC]</div>
-    <hr/>
-    AI Build | AI Transport | AI Culinary | AI CG | AI CG RT | AI Phlebotomy<br/>
-    AI, LLM, GenAI, Robotics, Autonomous Driving, Space.<br/>
-    <div id="wasm">
-      <br/>
-      WebAssembly (wasm) Fibonacci:&nbsp;
-      <button onclick="decrement()">-</button>
-      <span id="number">0</span>
-      <button onclick="increment()">+</button>
-      =
-      <span id="fib">1</span>
-      <br/>
-      <br/>
-    </div>
-  NVIDIA ($5.65T), Apple ($4.87T), Alphabet ($4.20T), Microsoft ($3.84T), Amazon ($2.71T), TSMC ($2.04T–$2.45T), Broadcom ($1.70T), Saudi Aramco (~$1.57T), Meta Platforms ($1.85T), Tesla ($1.46T), Samsung Electronics ($1.30T), SK hynix (~$1.00T–$1.40T), Micron Technology ($1.21T), Berkshire Hathaway ($1.08T), Eli Lilly ($1.02T)
-[Oct 4, 2026] 
-    <br/><br/>
-    Carbon, Hack, Crystal, Python, JavaScript, Java, C#, C++, TypeScript, Go, Rust, Kotlin,
-    Swift, PHP, Ruby, MATLAB, SQL, Shell/Bash, Scala, Lua, Objective-C, Julia
-    <br/><br/>
-    <div style="font-weight: normal; text-align:right;">
-     Carbon 2022, Gleam 2019, Q# 2017, Swift 2014, Hack 2014, Crystal 2014, TypeScript 2012, Kotlin 2011, Rust 2010, Go 2009, Node.js 2009, C# 2000, Ruby 1995, JavaScript 1995, Java 1995, Python 1991, C++ 1979, C 1972, Assembly 1949
-    </div>
-    <div style="font-weight: normal; text-align:right; font-size: 12px;">
-	    @Bean, @Component<br/>
-	    @Entity, @Service, @Repository, @Controller<br/>
-	    @RequestMapping, @GetMapping, @PostMapping, @PutMapping, @DeleteMapping, @PatchMapping<br/>
-    </div><br/>
-     Carbon 2022, Gleam 2019, Q# 2017, Ballerina 2015, Swift 2014, Hack 2014, Crystal 2014, TypeScript 2012, Kotlin 2011, Rust 2010, Go 2009, Node.js 2009, C# 2000, Ruby 1995, JavaScript 1995, Java 1995, Python 1991, C++ 1979, C 1972, Assembly 1949
-     <br/><br/>
-     Pulumi 2017, Terraform 2016, Kubernetes 2015, Docker 2013, Azure 2010, GCP 2008, AWS 2006
-    <br/><br/>
-    Ansible, Terraform, Puppet, Chef, Kubernetes, Helm, Kustomize
-    <br/><br/>
-    <ul>
-    <li>Ubuntu 26.04 LTS: Linux 7.0.0-1006-aws #6-Ubuntu SMP PREEMPT Tue May 26 12:04:34 UTC 2026 x86_64 GNU/Linux </li>
-    <li>Intel(R) Xeon(R) Platinum 8259CL CPU @ 2.50GHz</li>
-    <li>IBM Red Hat OpenShift, RHEL.</li>
-    <li>Apple Mac, iPhone, iPad, Airtag family of products, Swift, Objective-C, Xcode.</li>
-    <li>Meta family of products, Torch.</li>
-    <li>Alphabet Google Kubernetes, Android, GCP, Google AI Studio, TensorFlow, TPU, Go</li>
-    <li>Microsoft Windows and Visual Studio 2026, Azure, Copilot+. Qualcomm SnapDragon X, C#</li>
-    <li>Amazon Web Services.</li>
-    <li>Nvidia RTX or DGX Systems CUDA peta op processors.</li>
-    <li>AMD ROCm, 5GHz+, peta op processors.</li>
-    <li>SpaceX Starship (5 uncrewed Starships to Mars in 2026).</li>
-    <li>Intel.</li>
-    <li>ARM.</li>
-    <li>Broadcom, 100gbps per port.</li>
-    <li>TSMC.</li>
-    <li>ASML.</li>
-    <li>Oracle, OCI, Oracle Database 23ai, Java.</li>
-    <li>OpenAI, ChatGPT, AI software.</li>
-    <li>Claude.</li>
-    <li>Qualcomm, advanced 5G, 6G in 2030, terabit speeds.</li>
-    <li>AT&T Bell Labs: C, C++</li>
-    <li>Dell</li>
-    <li>Lenovo</li>
-    <li>ASUS</li>
-    <li>Acer</li>
-    <li>Samsung</li>
-    <li>Toshiba</li>
-    <li>Sony</li>
-    <li>Motorola</li>
-    <li>Cisco</li>
-  </ul>
-  Languages
-  <ul>
-    <li>Carbon</li>
-    <li>Hack</li>
-    <li>Python</LI>
-    <li>JavaScript</LI>
-    <li>TypeScript</LI>
-    <li>Java</li>
-    <li>C#</li>
-    <li>C++</li>
-    <li>C</li>
-    <li>Assembler</li>
-    <li>Go</li>
-    <li>Rust</li>
-    <li>Julia</li>
-    <li>Ruby</li>
-    <li>TypeScript</li>
-    <li>SQL</li>
-    <li>Kotlin</li>
-    <li>Swift</li>
-    <li>Objective-C</li>
-    <li>Haskell</li>
-</ul>
-Operating Systems
-<ul>
-    <li>Windows</li>
-    <li>macOS</li>
-    <li>RHEL</li>
-    <li>Ubuntu</li>
-    <li>Debian</li>
-    <li>Android</li>
-    <li>iOS</li>
-    <li>iPadOS</li>
-    <li>Alpine</li>
-    <li>Linux</li>
-</ul>
-Processors
-<ul>
-    <li>x86-64</li>
-    <li>Arm64</li>
-    <li>RISC-V 64</li>
-</ul>
-Processors Tiles
-<ul>
-    <li>CPU</li>
-    <li>GPU</li>
-    <li>NPU</li>
-</ul>
-Processor Software
-<ul>
-    <li>All langauges</li>
-    <li>OpenGL</li>
-    <li>OpenCL</li>
-    <li>Vulkan</li>
-    <li>Metal</li>
-    <li>ONNX</li>
-</ul>
-Databases
-<ul>
-    <li>Oracle Database 23ai</li>
-    <li>Microsoft SQL</li>
-    <li>MySQL</li>
-    <li>MariaDB</li>
-    <li>PostgreSQL</li>
-    <li>Sqlite3</li>
-    <li>MongoDB</li>
-</ul>
+    reveals.forEach(el => observer.observe(el));
+  </script>
+
+</body>
 </html>
-Board Interfaces
-<ul>
-    <li>M.2</li>
-    <li>PCIe</li>
-    <li>HDMI</li>
-    <li>Display Port</li>
-    <li>USB C (PD)</li>
-    <li>eMMC</li>
-    <li>microSD</li>
-    <li>RJ45</li>
-    <li>GBIC</li>
-    <li>SFP</li>
-    <li>SSD</li>
-</ul>
-WiFI
-<ul>
-    <li>WiFi 6</li>
-    <li>WiFi 7 (802.11be, Intel)</li>
-</ul>
-Cellular
-<ul>
-    <li>5G</li>
-    <li>4G LTE</li>
-    <li>eSIM</li>
-</ul>
-Software Libraries
-<ul>
-    <li>Python: NumPy, Pandas, Matplotlib, Seaborn, Scikit-learn, TensorFlow, PyTorch, Keras, Flask, Django, OpenCV</li>
-</ul>
-Package managers
-<ul>
-    <li>Python: PIP</li>
-    <li>Java: Maven, Gradle</li>
-    <li>.NET: NuGet</li>
-    <li>C++: Conan</li>
-    <li>C: Conan</li>
-</ul>
-CI/CD
-<ul>
-    <li>Jenkins</li>
-    <li>GitHub Actions</li>
-    <li>Gitlab</li>
-    <li>Azure DevOps</li>
-    <li>AWS CodePipeline</li>
-    <li>GCP CI/CD</li>
-    <li>ArgoCD</li>
-    <li>TeamCity</li>
-    <li>Bamboo</li>
-    <li>CircleCI</li>
-    <li>Travis CI</li>
-    <li>Concourse</li>
-    <li>Rio</li>
-    <li>Spinnaker</li>
-</ul>
-Kubernetes
-<ul>
-    <li>EKS</li>
-    <li>GKE</li>
-    <li>AKS</li>
-    <li>Docker</li>
-    <li>VFKit</li>
-    <li>OpenShift</li>
-    <li>Windows Worker</li>
-</ul>
-IaC
-<ul>
-    <li>Terraform</li>
-    <li>Pulumi</li>
-    <li>CloudFormation</li>
-</ul>
-Configuration Management
-<ul>
-    <li>Ansible</li>
-    <li>Chef</li>
-    <li>Puppet</li>
-</ul>
-Shells
-<ul>
-    <li>PowerShell</li>
-    <li>Bash</li>
-</ul>
-Application Lifecycle Management (ALM)
-<ul>
-    <li>Jira</li>
-    <li>GitHub Projects</li>
-    <li>Azure DevOps</li>
-    <li>IBM Rational</li>
-    <li>Rally Software</li>
-</ul>
-User Interface Libraries
-<ul>
-    <li>JavaScript: Angular, React.js<a href=https://en.wikipedia.org/wiki/List_of_JavaScript_libraries>.</a></li>
-</ul>
-Web Technologies
-<ul>
-    <li>WebGL (Web Graphics Library)</li>
-    <li>WebNN (Web Neural Network API)</li>
-    <li>WebXR (Web eXtended Reality API)</li>
-</ul>
-Extended Reality
-<ul>
-    <li>Augmented Reality (AR)</li>
-    <li>Virtual Reality (VR)</li>
-    <li>Mixed Reality (MR)</li>
-</ul>
-Boards
-<ul>
-    <li>Raspberry Pi 1, 2, 3, 4, Zero W</li>
-    <li>Arduino Nano, Arduino Uno</li>
-    <li>Radxa Zero 3W, Rock 3C </li>
-    <li>VisionFive 2</li>
-</ul>
-NPU
-<ul>
-    <li>Apple M1 with ANE (NPU)</li>
-    <li>Qualcomm Snapdragon X Plus with NPU</li>
-    <li>Rockchip RK3566 with NPU</li>
-    <li>Ryzen 7840HS with NPU</li>
-    <li>Tesla Model 3 HW3 with NPU</li>
-</ul>
-
-Email: <a href='mailto:k@ruby.run'>k@ruby.run</a>
-Site: <a href='https://ruby.run'>ruby.run</a>
-
-<div style="text-align: center; font-size: 14px">
-    2026 © AI<br/>
-</div>
-<div style="text-align: center; font-size: 10px">
-    AI Inc<br/>
-    Ruby Incorporated<br/>
-    Sanctitatus Inc<br/>
-    Perfect Acumen Inc<br/>
-    FlyUpload Inc<br/>
-    YouSendIt Inc
-    <a href="https://www.justice.gov/d9/2023-06/child_sexual_abuse_material_2.pdf">(CSAM)</a><br/>
-    HTTP Tunnel Corporation<br/>
-    Glide Underground Inc<br/>
-</div>
