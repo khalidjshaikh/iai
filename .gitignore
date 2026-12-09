@@ -19,3 +19,7 @@ tf3/*.tfvars
 tf2
 tf3
 *.txt
+
+# Go module files
+go.mod
+go.sum
