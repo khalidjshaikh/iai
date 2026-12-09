@@ -28,6 +28,16 @@ output "instance_public_dns" {
   value       = aws_instance.this.public_dns
 }
 
+output "vpc_id" {
+  description = "VPC the instance is deployed into"
+  value       = local.vpc_id
+}
+
+output "subnet_id" {
+  description = "Subnet the instance is deployed into"
+  value       = local.subnet_id
+}
+
 output "security_group_id" {
   description = "Security group ID attached to the instance"
   value       = aws_security_group.this.id

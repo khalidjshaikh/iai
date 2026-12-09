@@ -134,13 +134,73 @@ resource "aws_route_table_association" "this" {
 }
 
 # ---------------------------------------------------------------------------
+# Adopt existing resources when deploying into a pre-existing VPC
+# (var.vpc_id / var.subnet_id set).
+#
+# Nothing here creates a VPC. Instead it adopts the caller-provided subnet so
+# its IPv6 CIDR stays under management, and adopts the IPv6 default route in
+# that VPC's main route table. Used to bring resources that were created
+# outside this configuration under Terraform management.
+# ---------------------------------------------------------------------------
+
+data "aws_subnet" "existing" {
+  count = local.should_create_vpc ? 0 : (var.subnet_id != "" ? 1 : 0)
+  id    = var.subnet_id
+}
+
+resource "aws_subnet" "existing" {
+  count = local.should_create_vpc ? 0 : (var.subnet_id != "" ? 1 : 0)
+
+  vpc_id                          = local.vpc_id
+  cidr_block                      = data.aws_subnet.existing[0].cidr_block
+  availability_zone               = data.aws_subnet.existing[0].availability_zone
+  map_public_ip_on_launch         = data.aws_subnet.existing[0].map_public_ip_on_launch
+  assign_ipv6_address_on_creation = data.aws_subnet.existing[0].assign_ipv6_address_on_creation
+  ipv6_cidr_block                 = data.aws_subnet.existing[0].ipv6_cidr_block
+
+  lifecycle {
+    # The subnet is shared infrastructure (e.g. a default-VPC subnet); never
+    # let `terraform destroy` delete it.
+    prevent_destroy = true
+  }
+}
+
+data "aws_internet_gateway" "existing" {
+  count = local.should_create_vpc ? 0 : 1
+
+  filter {
+    name   = "attachment.vpc-id"
+    values = [local.vpc_id]
+  }
+}
+
+data "aws_route_table" "main" {
+  count = local.should_create_vpc ? 0 : 1
+
+  vpc_id = local.vpc_id
+
+  filter {
+    name   = "association.main"
+    values = ["true"]
+  }
+}
+
+resource "aws_route" "ipv6_default" {
+  count = local.should_create_vpc ? 0 : (var.enable_ipv6 ? 1 : 0)
+
+  route_table_id              = data.aws_route_table.main[0].id
+  destination_ipv6_cidr_block = "::/0"
+  gateway_id                  = data.aws_internet_gateway.existing[0].id
+}
+
+# ---------------------------------------------------------------------------
 # Locals — pick the right VPC / subnet / etc.
 # ---------------------------------------------------------------------------
 
 locals {
   should_create_vpc  = var.enable_ipv6 && var.vpc_id == ""
   vpc_id             = local.should_create_vpc ? aws_vpc.this[0].id : (var.vpc_id != "" ? var.vpc_id : data.aws_vpc.selected[0].id)
-  subnet_id          = local.should_create_vpc ? aws_subnet.this[0].id : (var.subnet_id != "" ? var.subnet_id : data.aws_subnet.selected[0].id)
+  subnet_id          = local.should_create_vpc ? aws_subnet.this[0].id : (var.subnet_id != "" ? aws_subnet.existing[0].id : data.aws_subnet.selected[0].id)
   ami_id             = var.ami != "" ? var.ami : data.aws_ssm_parameter.ubuntu_ami[0].value
   ipv6_address_count = var.enable_ipv6 ? var.ipv6_address_count : 0
 }
@@ -154,6 +214,13 @@ resource "aws_key_pair" "this" {
   public_key = file(var.ssh_public_key_path)
 
   tags = merge(var.tags, { Name = "${var.instance_name}-key" })
+
+  lifecycle {
+    # AWS does not return the public key material for an existing key pair, so
+    # an adopted key pair would otherwise look like it needs replacement even
+    # though its fingerprint matches. Keep the live key as-is.
+    ignore_changes = [public_key]
+  }
 }
 
 # ---------------------------------------------------------------------------
@@ -162,7 +229,7 @@ resource "aws_key_pair" "this" {
 
 resource "aws_security_group" "this" {
   name        = "${var.instance_name}-sg"
-  description = "SSH access"
+  description = "Allow SSH, HTTP and HTTPS"
   vpc_id      = local.vpc_id
 
   ingress {
