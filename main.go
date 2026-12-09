@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/quic-go/quic-go/http3"
 	"golang.org/x/crypto/acme"
 	"golang.org/x/crypto/acme/autocert"
 )
@@ -24,7 +25,8 @@ import (
 var (
 	domain      = flag.String("domain", "ruby.run", "apex domain served with Let's Encrypt (subdomains are covered by the same cert)")
 	httpAddr    = flag.String("http", ":80", "HTTP listen address: ACME challenges, everything else redirects to HTTPS")
-	httpsAddr   = flag.String("https", ":443", "HTTPS listen address")
+	httpsAddr   = flag.String("https", ":443", "HTTPS (TCP, HTTP/1.1 and HTTP/2) listen address")
+	quicAddr    = flag.String("quic", "", "HTTP/3 (UDP/QUIC) listen address (default: same port as -https); empty disables HTTP/3")
 	certDir     = flag.String("cert-dir", "", "ACME certificate cache directory (default: <user cache dir>/ruby-certs)")
 	localCert   = flag.String("local-cert", "", "optional TLS certificate (PEM) used for localhost / IP access; empty disables")
 	localKey    = flag.String("local-key", "", "optional TLS private key matching -local-cert")
@@ -33,6 +35,15 @@ var (
 
 func main() {
 	flag.Parse()
+
+	if *quicAddr == "" {
+		// Default: UDP on the same port as HTTPS, which is what browsers expect.
+		_, port, err := net.SplitHostPort(*httpsAddr)
+		if err != nil {
+			log.Fatalf("bad -https address %q: %v", *httpsAddr, err)
+		}
+		*quicAddr = ":" + port
+	}
 
 	if *certDir == "" {
 		if dir, err := os.UserCacheDir(); err == nil {
@@ -60,11 +71,17 @@ func main() {
 		log.Fatal("-no-acme requires -local-cert and -local-key")
 	}
 
-	tlsConfig := manager.TLSConfig()
-	tlsConfig.GetCertificate = withFallback(tlsConfig.GetCertificate, local, *acmeDisable)
-	tlsConfig.NextProtos = append([]string{acme.ALPNProto}, tlsConfig.NextProtos...) // TLS-ALPN-01
+	tcpTLS := manager.TLSConfig()
+	tcpTLS.GetCertificate = withFallback(tcpTLS.GetCertificate, local, *acmeDisable)
+	tcpTLS.NextProtos = append([]string{acme.ALPNProto}, tcpTLS.NextProtos...) // TLS-ALPN-01
+
+	// Keep the SNI callback and local-cert fallback, but expose the h3 ALPN
+	// protocol that QUIC negotiates.
+	quicTLS := tcpTLS.Clone()
+	quicTLS.NextProtos = []string{http3.NextProtoH3}
 
 	app := logRequests(http.FileServer(http.Dir(".")))
+	h3Handler := withAltSvc(app, quicPort(*quicAddr))
 
 	// HTTP handler: ACME HTTP-01 challenges pass through; every other request
 	// is permanently redirected to HTTPS on the same host.
@@ -80,66 +97,67 @@ func main() {
 		http.Redirect(w, r, target+r.URL.RequestURI(), http.StatusPermanentRedirect)
 	}))
 
-	servers := []*server{
-		{name: "http", addr: *httpAddr, handler: httpHandler},
-		{name: "https", addr: *httpsAddr, handler: app, tls: tlsConfig},
-	}
-
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
 	var wg sync.WaitGroup
-	for _, s := range servers {
+	run := func(name string, fn func(context.Context) error) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if err := s.run(ctx); err != nil {
-				log.Printf("%s: %v", s.name, err)
+			if err := fn(ctx); err != nil {
+				log.Printf("%s: %v", name, err)
 				stop()
 			}
 		}()
 	}
+
+	run("http", func(ctx context.Context) error {
+		return serveTCP(ctx, "http", *httpAddr, httpHandler, nil)
+	})
+	run("https", func(ctx context.Context) error {
+		return serveTCP(ctx, "https", *httpsAddr, h3Handler, tcpTLS)
+	})
+	if *quicAddr != "" {
+		run("http3", func(ctx context.Context) error {
+			return serveQUIC(ctx, *quicAddr, h3Handler, quicTLS)
+		})
+	}
+
 	wg.Wait()
 }
 
-type server struct {
-	name    string
-	addr    string
-	handler http.Handler
-	tls     *tls.Config
-}
-
-// run listens on the configured port on every local address, IPv4 and IPv6,
-// and shuts down gracefully when ctx is cancelled.
-func (s *server) run(ctx context.Context) error {
-	lns, err := listenAll(s.addr)
+// serveTCP listens on the configured port on every local address, IPv4 and
+// IPv6, and shuts down gracefully when ctx is cancelled. A nil tlsConfig means
+// plaintext HTTP.
+func serveTCP(ctx context.Context, name, addr string, handler http.Handler, tlsConfig *tls.Config) error {
+	lns, err := listenAll(addr)
 	if err != nil {
 		return err
 	}
 	srv := &http.Server{
-		Addr:              s.addr,
-		Handler:           s.handler,
-		TLSConfig:         s.tls,
+		Addr:              addr,
+		Handler:           handler,
+		TLSConfig:         tlsConfig,
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
 	proto := "http"
-	if s.tls != nil {
+	if tlsConfig != nil {
 		proto = "https"
 	}
+	addrs := make([]net.Addr, 0, len(lns))
 	for _, ln := range lns {
-		log.Printf("%-5s listening on %s://%s", s.name, proto, ln.Addr())
+		addrs = append(addrs, ln.Addr())
 	}
-	if len(lns) == 1 && isWildcard(s.addr) {
-		log.Printf("%-5s serving both IPv4 and IPv6 (dual-stack socket %s)", s.name, lns[0].Addr())
-	}
+	logListeners(name, proto, addrs)
 
 	errs := make(chan error, len(lns))
 	for _, ln := range lns {
 		l := ln
 		go func() {
 			var err error
-			if s.tls != nil {
+			if tlsConfig != nil {
 				err = srv.ServeTLS(l, "", "")
 			} else {
 				err = srv.Serve(l)
@@ -164,26 +182,81 @@ func (s *server) run(ctx context.Context) error {
 	}
 }
 
+// serveQUIC serves HTTP/3 over QUIC on UDP, on every local address, IPv4 and
+// IPv6. Each family needs its own socket.
+func serveQUIC(ctx context.Context, addr string, handler http.Handler, tlsConfig *tls.Config) error {
+	conns, err := listenUDPAll(addr)
+	if err != nil {
+		return err
+	}
+
+	addrs := make([]net.Addr, 0, len(conns))
+	for _, c := range conns {
+		addrs = append(addrs, c.LocalAddr())
+	}
+	logListeners("http3", "https", addrs)
+
+	srv := &http3.Server{
+		Addr:      addr,
+		Handler:   handler,
+		TLSConfig: tlsConfig,
+	}
+	errs := make(chan error, len(conns))
+	for _, c := range conns {
+		pc := c
+		go func() {
+			if err := srv.Serve(pc); err != nil && ctx.Err() == nil {
+				errs <- fmt.Errorf("%s: %w", pc.LocalAddr(), err)
+			}
+		}()
+	}
+
+	select {
+	case <-ctx.Done():
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = srv.Shutdown(shutdownCtx)
+		for _, c := range conns {
+			_ = c.Close()
+		}
+		return nil
+	case err := <-errs:
+		return err
+	}
+}
+
+// withAltSvc announces HTTP/3 on every HTTP/1.1 and HTTP/2 response, so browsers
+// upgrade to QUIC after their first request. QUIC responses don't advertise
+// Alt-Svc for h3, so the header is harmless there too.
+func withAltSvc(next http.Handler, port string) http.Handler {
+	value := `h3=":` + port + `"; ma=86400`
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Add("Alt-Svc", value)
+		next.ServeHTTP(w, r)
+	})
+}
+
+// quicPort extracts the port from an address like ":443" or "[::1]:443".
+func quicPort(addr string) string {
+	_, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return "443"
+	}
+	return port
+}
+
 // listenAll binds the requested port on both IPv4 (0.0.0.0) and IPv6 (::).
 // When a bound IPv6 socket is dual-stack it also covers IPv4, so the second
 // bind fails with "address already in use"; that is expected and harmless.
 func listenAll(addr string) ([]net.Listener, error) {
-	host, port, err := net.SplitHostPort(addr)
+	addrs, err := wildcardHosts(addr)
 	if err != nil {
 		return nil, err
 	}
-	if host != "" && host != "0.0.0.0" && host != "::" {
-		ln, err := net.Listen("tcp", addr)
-		if err != nil {
-			return nil, err
-		}
-		return []net.Listener{ln}, nil
-	}
-
 	var lns []net.Listener
 	var firstErr error
-	for _, h := range []string{"0.0.0.0", "::"} {
-		ln, err := net.Listen("tcp", net.JoinHostPort(h, port))
+	for _, a := range addrs {
+		ln, err := net.Listen("tcp", a)
 		if err != nil {
 			if firstErr == nil {
 				firstErr = err
@@ -196,6 +269,53 @@ func listenAll(addr string) ([]net.Listener, error) {
 		return nil, firstErr
 	}
 	return lns, nil
+}
+
+// listenUDPAll is listenAll for UDP, which has no dual-stack sockets: both
+// families are always required unless one is missing on the machine.
+func listenUDPAll(addr string) ([]*net.UDPConn, error) {
+	addrs, err := wildcardHosts(addr)
+	if err != nil {
+		return nil, err
+	}
+	var conns []*net.UDPConn
+	var firstErr error
+	for _, a := range addrs {
+		raddr, err := net.ResolveUDPAddr("udp", a)
+		if err != nil {
+			return nil, err
+		}
+		conn, err := net.ListenUDP("udp", raddr)
+		if err != nil {
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
+		conns = append(conns, conn)
+	}
+	if len(conns) == 0 {
+		return nil, firstErr
+	}
+	return conns, nil
+}
+
+// wildcardHosts expands a wildcard listen address into one address per IP family.
+func wildcardHosts(addr string) ([]string, error) {
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return nil, err
+	}
+	if host != "" && host != "0.0.0.0" && host != "::" {
+		return []string{addr}, nil
+	}
+	return []string{net.JoinHostPort("0.0.0.0", port), net.JoinHostPort("::", port)}, nil
+}
+
+func logListeners(name, proto string, addrs []net.Addr) {
+	for _, a := range addrs {
+		log.Printf("%-5s listening on %s://%s", name, proto, a)
+	}
 }
 
 // withFallback serves the local certificate for localhost / IP-address clients
@@ -231,15 +351,6 @@ func isLocalName(name string) bool {
 	return name == "" || name == "localhost" || net.ParseIP(strings.Trim(name, "[]")) != nil
 }
 
-// isWildcard reports whether addr binds every interface ("" / 0.0.0.0 / ::).
-func isWildcard(addr string) bool {
-	host, _, err := net.SplitHostPort(addr)
-	if err != nil {
-		return false
-	}
-	return host == "" || host == "0.0.0.0" || host == "::"
-}
-
 func stripPort(hostport string) string {
 	if host, _, err := net.SplitHostPort(hostport); err == nil {
 		return host
@@ -250,7 +361,7 @@ func stripPort(hostport string) string {
 // logRequests logs method, host and path before delegating.
 func logRequests(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		log.Printf("%s %s%s from %s", r.Method, r.Host, r.URL.RequestURI(), r.RemoteAddr)
+		log.Printf("%s %s %s%s from %s", r.Method, r.Proto, r.Host, r.URL.RequestURI(), r.RemoteAddr)
 		next.ServeHTTP(w, r)
 	})
 }
