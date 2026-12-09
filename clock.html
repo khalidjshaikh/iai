@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Server vs Client Clock</title>
+<style>
+  body { font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; margin: 2rem auto; max-width: 46rem; padding: 0 1rem; color: #1d1d1f; }
+  h1 { font-size: 1.4rem; }
+  table { border-collapse: collapse; width: 100%; margin: 1rem 0; }
+  th, td { padding: .5rem .75rem; border-bottom: 1px solid #ddd; text-align: left; }
+  th { width: 9rem; font-weight: 600; color: #555; }
+  caption { font-size: 1.1rem; font-weight: 700; text-align: left; padding-bottom: .5rem; }
+  code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 1rem; }
+  .date, .time { font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<h1>Server vs Client Clock</h1>
+
+<section>
+  <table>
+    <caption>Server <small>(pushed over SSE, once per second)</small></caption>
+    <tr><th>Date</th><td class="date" id="server-date">—</td></tr>
+    <tr><th>Time</th><td class="time" id="server-time">—</td></tr>
+    <tr><th>Time zone</th><td id="server-zone">—</td></tr>
+  </table>
+</section>
+
+<section>
+  <table>
+    <caption>Client <small>(computed in the browser, once per second)</small></caption>
+    <tr><th>Date</th><td class="date" id="client-date">—</td></tr>
+    <tr><th>Time</th><td class="time" id="client-time">—</td></tr>
+    <tr><th>Time zone</th><td id="client-zone">—</td></tr>
+    <tr><th>Offset</th><td id="client-offset">—</td></tr>
+  </table>
+</section>
+
+<p id="status"><code>connecting…</code></p>
+
+<script>
+(function () {
+  "use strict";
+
+  // ---- Client clock: updates every second from the browser's own clock. ----
+  function pad(n) { return String(n).padStart(2, "0"); }
+
+  function renderClient() {
+    const now = new Date();
+
+    // Local calendar parts (not toISOString, which is always UTC).
+    document.getElementById("client-date").textContent =
+      now.getFullYear() + "-" + pad(now.getMonth() + 1) + "-" + pad(now.getDate());
+    document.getElementById("client-time").textContent =
+      pad(now.getHours()) + ":" + pad(now.getMinutes()) + ":" + pad(now.getSeconds());
+
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "unknown";
+    document.getElementById("client-zone").textContent = tz;
+
+    // getTimezoneOffset is minutes behind UTC (positive = west of UTC).
+    const offsetMin = -now.getTimezoneOffset();
+    const sign = offsetMin >= 0 ? "+" : "-";
+    const abs = Math.abs(offsetMin);
+    document.getElementById("client-offset").textContent =
+      "UTC" + sign + pad(Math.floor(abs / 60)) + ":" + pad(abs % 60);
+  }
+
+  // ---- Server clock: Server-Sent Events from /clock. ----
+  function renderServer(p) {
+    document.getElementById("server-date").textContent = p.date;
+    document.getElementById("server-time").textContent = p.time;
+    document.getElementById("server-zone").textContent = p.timeZone + " (" + p.offset + ")";
+  }
+
+  function connect() {
+    const status = document.getElementById("status");
+    const es = new EventSource("/clock");
+
+    es.addEventListener("tick", function (ev) {
+      renderServer(JSON.parse(ev.data));
+      status.innerHTML = "<code>live</code>";
+    });
+
+    es.onerror = function () {
+      // EventSource reconnects on its own; just reflect the state.
+      status.innerHTML = "<code>reconnecting…</code>";
+    };
+  }
+
+  renderClient();
+  setInterval(renderClient, 1000);
+  connect();
+})();
+</script>
+</body>
+</html>

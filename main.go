@@ -2,10 +2,18 @@ package main
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
 	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/json"
+	"encoding/pem"
 	"flag"
 	"fmt"
 	"log"
+	"math/big"
 	"net"
 	"net/http"
 	"os"
@@ -27,8 +35,8 @@ var (
 	httpAddr    = flag.String("http", ":80", "HTTP listen address: ACME challenges, everything else redirects to HTTPS")
 	httpsAddr   = flag.String("https", ":443", "HTTPS (TCP, HTTP/1.1 and HTTP/2) listen address")
 	quicAddr    = flag.String("quic", "", "HTTP/3 (UDP/QUIC) listen address (default: same port as -https); empty disables HTTP/3")
-	certDir     = flag.String("cert-dir", "", "ACME certificate cache directory (default: <user cache dir>/ruby-certs)")
-	localCert   = flag.String("local-cert", "", "optional TLS certificate (PEM) used for localhost / IP access; empty disables")
+	certDir     = flag.String("cert-dir", "", "ACME certificate cache directory (default: <user cache dir>/ruby-certs); also caches the self-signed localhost certificate")
+	localCert   = flag.String("local-cert", "", "optional TLS certificate (PEM) used for localhost / IP access (default: a self-signed one is generated)")
 	localKey    = flag.String("local-key", "", "optional TLS private key matching -local-cert")
 	acmeDisable = flag.Bool("no-acme", false, "serve -local-cert only; disables Let's Encrypt (for development machines)")
 )
@@ -36,7 +44,18 @@ var (
 func main() {
 	flag.Parse()
 
-	if *quicAddr == "" {
+	// -quic "" (an explicitly empty flag) disables HTTP/3. Only an omitted
+	// flag defaults to the HTTPS port, which flag.Visit reports as unset.
+	quicSet := false
+	flag.Visit(func(f *flag.Flag) {
+		if f.Name == "quic" {
+			quicSet = true
+		}
+	})
+	switch {
+	case quicSet && *quicAddr == "":
+		// Disabled: leave the empty value alone.
+	case !quicSet:
 		// Default: UDP on the same port as HTTPS, which is what browsers expect.
 		_, port, err := net.SplitHostPort(*httpsAddr)
 		if err != nil {
@@ -66,9 +85,17 @@ func main() {
 			log.Fatalf("load local cert: %v", err)
 		}
 		local = &cert
-	}
-	if *acmeDisable && local == nil {
-		log.Fatal("-no-acme requires -local-cert and -local-key")
+	} else if *localCert != "" || *localKey != "" {
+		log.Fatal("-local-cert and -local-key must be given together")
+	} else {
+		// No local certificate supplied: generate (or reload) a self-signed one
+		// covering localhost, 127.0.0.1 and ::1, so https://[::1]/ works
+		// without Let's Encrypt, which cannot issue for IP literals.
+		cert, err := selfSignedCert(*certDir)
+		if err != nil {
+			log.Fatalf("self-signed cert: %v", err)
+		}
+		local = cert
 	}
 
 	tcpTLS := manager.TLSConfig()
@@ -80,7 +107,11 @@ func main() {
 	quicTLS := tcpTLS.Clone()
 	quicTLS.NextProtos = []string{http3.NextProtoH3}
 
-	app := logRequests(http.FileServer(http.Dir(".")))
+	mux := http.NewServeMux()
+	mux.HandleFunc("/clock", handleClock)
+	mux.Handle("/", http.FileServer(http.Dir(".")))
+
+	app := logRequests(mux)
 	h3Handler := withAltSvc(app, quicPort(*quicAddr))
 
 	// HTTP handler: ACME HTTP-01 challenges pass through; every other request
@@ -321,18 +352,96 @@ func logListeners(name, proto string, addrs []net.Addr) {
 // withFallback serves the local certificate for localhost / IP-address clients
 // (ACME cannot issue for those) and for SNI-less handshakes. With ACME
 // disabled it is used for everything; otherwise ACME is tried first and the
-// local cert is the last resort.
+// local cert is the last resort, but only for local names: presenting a
+// self-signed certificate for a public name would just fail validation, so
+// there ACME's own error is returned instead.
 func withFallback(acmeGet func(*tls.ClientHelloInfo) (*tls.Certificate, error), local *tls.Certificate, acmeOff bool) func(*tls.ClientHelloInfo) (*tls.Certificate, error) {
 	return func(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
 		if local != nil && (acmeOff || isLocalName(hello.ServerName)) {
 			return local, nil
 		}
 		cert, err := acmeGet(hello)
-		if err != nil && local != nil {
+		if err != nil && local != nil && isLocalName(hello.ServerName) {
 			return local, nil
 		}
 		return cert, err
 	}
+}
+
+// selfSignedCert returns a certificate for localhost, 127.0.0.1 and ::1,
+// loading <dir>/self-signed.{pem,key} when still valid and generating them
+// otherwise, so the browser's exception survives restarts. One generation is
+// shared per process; callers on every TLS listener use the same cert.
+func selfSignedCert(dir string) (*tls.Certificate, error) {
+	localCertOnce.Do(func() {
+		localCertShared, localCertErr = loadOrCreateSelfSigned(dir)
+	})
+	return localCertShared, localCertErr
+}
+
+var (
+	localCertOnce   sync.Once
+	localCertShared *tls.Certificate
+	localCertErr    error
+)
+
+func loadOrCreateSelfSigned(dir string) (*tls.Certificate, error) {
+	certPath := filepath.Join(dir, "self-signed.pem")
+	keyPath := filepath.Join(dir, "self-signed.key")
+	if cert, err := tls.LoadX509KeyPair(certPath, keyPath); err == nil {
+		if leaf, err := x509.ParseCertificate(cert.Certificate[0]); err == nil && time.Now().Before(leaf.NotAfter.Add(-24*time.Hour)) {
+			return &cert, nil
+		}
+	}
+
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		return nil, err
+	}
+	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
+	if err != nil {
+		return nil, err
+	}
+	now := time.Now()
+	template := &x509.Certificate{
+		SerialNumber:          serial,
+		Subject:               pkix.Name{Organization: []string{"ruby.run local"}, CommonName: "localhost"},
+		NotBefore:             now.Add(-time.Hour),
+		NotAfter:              now.AddDate(1, 0, 0),
+		KeyUsage:              x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign,
+		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		IsCA:                  true,
+		BasicConstraintsValid: true,
+		DNSNames:              []string{"localhost"},
+		IPAddresses:           []net.IP{net.IPv4(127, 0, 0, 1), net.IPv6loopback},
+	}
+	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
+	if err != nil {
+		return nil, err
+	}
+	keyDER, err := x509.MarshalECPrivateKey(key)
+	if err != nil {
+		return nil, err
+	}
+	certPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
+	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER})
+
+	if dir != "" {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return nil, err
+		}
+		if err := os.WriteFile(certPath, certPEM, 0o600); err != nil {
+			return nil, err
+		}
+		if err := os.WriteFile(keyPath, keyPEM, 0o600); err != nil {
+			return nil, err
+		}
+	}
+	cert, err := tls.X509KeyPair(certPEM, keyPEM)
+	if err != nil {
+		return nil, err
+	}
+	return &cert, nil
 }
 
 // hostPolicy only allows the apex and its subdomains: ruby.run and *.ruby.run.
@@ -364,4 +473,78 @@ func logRequests(next http.Handler) http.Handler {
 		log.Printf("%s %s %s%s from %s", r.Method, r.Proto, r.Host, r.URL.RequestURI(), r.RemoteAddr)
 		next.ServeHTTP(w, r)
 	})
+}
+
+// clockPayload is what the browser receives every second: the server's date,
+// time and time zone as separate fields, plus one combined display string.
+type clockPayload struct {
+	Unix     int64  `json:"unix"`     // seconds since the epoch (UTC)
+	Date     string `json:"date"`     // YYYY-MM-DD in the server's zone
+	Time     string `json:"time"`     // HH:MM:SS in the server's zone
+	TimeZone string `json:"timeZone"` // zone name, e.g. "America/Los_Angeles"
+	Offset   string `json:"offset"`   // UTC offset, e.g. "UTC-08:00"
+}
+
+func newClockPayload(now time.Time) clockPayload {
+	_, offset := now.Zone()
+	sign := '+'
+	if offset < 0 {
+		sign = '-'
+		offset = -offset
+	}
+	return clockPayload{
+		Unix:     now.Unix(),
+		Date:     now.Format("2006-01-02"),
+		Time:     now.Format("15:04:05"),
+		TimeZone: now.Format("MST"),
+		Offset:   fmt.Sprintf("UTC%c%02d:%02d", sign, offset/3600, offset%3600/60),
+	}
+}
+
+// handleClock streams the server clock over Server-Sent Events, one event per
+// second until the client disconnects or the server shuts down.
+func handleClock(w http.ResponseWriter, r *http.Request) {
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		http.Error(w, "streaming unsupported", http.StatusInternalServerError)
+		return
+	}
+
+	h := w.Header()
+	h.Set("Content-Type", "text/event-stream")
+	h.Set("Cache-Control", "no-cache")
+	h.Set("Connection", "keep-alive")
+	h.Set("X-Accel-Buffering", "no") // proxies such as nginx must not buffer
+	w.WriteHeader(http.StatusOK)
+
+	send := func() error {
+		body, err := json.Marshal(newClockPayload(time.Now()))
+		if err != nil {
+			return err
+		}
+		if _, err := fmt.Fprintf(w, "event: tick\ndata: %s\n\n", body); err != nil {
+			return err
+		}
+		flusher.Flush()
+		return nil
+	}
+
+	// Send the first event immediately so the page doesn't wait a second.
+	if err := send(); err != nil {
+		return
+	}
+
+	ticker := time.NewTicker(time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case <-ticker.C:
+			if err := send(); err != nil {
+				log.Printf("clock stream %s: %v", r.RemoteAddr, err)
+				return
+			}
+		}
+	}
 }

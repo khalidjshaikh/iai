@@ -25,7 +25,8 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      overflow: hidden;
+      padding: 2rem 1rem;
+      overflow-x: hidden;
     }
 
     /* Animated background grid */
@@ -87,6 +88,65 @@
       max-width: 420px;
       line-height: 1.6;
     }
+
+    /* Server + client clocks */
+    .clocks {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 1rem;
+      margin-top: .5rem;
+    }
+
+    .clock-card {
+      min-width: 230px;
+      padding: 1rem 1.25rem;
+      text-align: left;
+      background: rgba(15, 23, 42, .55);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      backdrop-filter: blur(6px);
+    }
+
+    .clock-card h2 {
+      font-size: .78rem;
+      font-weight: 600;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: .6rem;
+    }
+
+    .clock-card h2 .dot {
+      display: inline-block;
+      width: 7px; height: 7px;
+      margin-right: .4rem;
+      border-radius: 50%;
+      background: var(--accent3);
+      vertical-align: middle;
+    }
+
+    .clock-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 1.5rem;
+      font-size: .95rem;
+      line-height: 1.8;
+    }
+
+    .clock-row dt { color: var(--muted); }
+
+    .clock-row dd {
+      font-family: ui-monospace, "SF Mono", Menlo, monospace;
+      font-variant-numeric: tabular-nums;
+      color: var(--text);
+    }
+
+    .clock-card .status {
+      margin-top: .4rem;
+      font-size: .72rem;
+      color: var(--muted);
+    }
   </style>
 </head>
 <body>
@@ -100,7 +160,79 @@
     </div>
 
     <p class="tagline">The AI infrastructure platform for teams that want to move fast without breaking things.</p>
+
+    <div class="clocks">
+      <section class="clock-card">
+        <h2><span class="dot"></span>Server Clock (SSE)</h2>
+        <dl>
+          <div class="clock-row"><dt>Date</dt><dd id="server-date">—</dd></div>
+          <div class="clock-row"><dt>Time</dt><dd id="server-time">—</dd></div>
+          <div class="clock-row"><dt>Time zone</dt><dd id="server-zone">—</dd></div>
+        </dl>
+        <div class="status" id="server-status">connecting…</div>
+      </section>
+
+      <section class="clock-card">
+        <h2><span class="dot" style="background: var(--accent2)"></span>Client Clock</h2>
+        <dl>
+          <div class="clock-row"><dt>Date</dt><dd id="client-date">—</dd></div>
+          <div class="clock-row"><dt>Time</dt><dd id="client-time">—</dd></div>
+          <div class="clock-row"><dt>Time zone</dt><dd id="client-zone">—</dd></div>
+        </dl>
+        <div class="status">local device clock</div>
+      </section>
+    </div>
   </div>
+
+  <script>
+  (function () {
+    "use strict";
+
+    function pad(n) { return String(n).padStart(2, "0"); }
+    function el(id) { return document.getElementById(id); }
+
+    // ---- Client clock: updates every second from the browser's own clock. ----
+    function renderClient() {
+      const now = new Date();
+
+      // Local calendar parts (not toISOString, which is always UTC).
+      el("client-date").textContent =
+        now.getFullYear() + "-" + pad(now.getMonth() + 1) + "-" + pad(now.getDate());
+      el("client-time").textContent =
+        pad(now.getHours()) + ":" + pad(now.getMinutes()) + ":" + pad(now.getSeconds());
+
+      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "unknown";
+      const offsetMin = -now.getTimezoneOffset(); // minutes east of UTC
+      const sign = offsetMin >= 0 ? "+" : "-";
+      const abs = Math.abs(offsetMin);
+      el("client-zone").textContent =
+        tz + " (UTC" + sign + pad(Math.floor(abs / 60)) + ":" + pad(abs % 60) + ")";
+    }
+
+    // ---- Server clock: Server-Sent Events from /clock, one event per second. ----
+    function connect() {
+      const status = el("server-status");
+      const es = new EventSource("/clock");
+
+      es.addEventListener("tick", function (ev) {
+        const p = JSON.parse(ev.data);
+        el("server-date").textContent = p.date;
+        el("server-time").textContent = p.time;
+        el("server-zone").textContent = p.timeZone + " (" + p.offset + ")";
+        status.textContent = "live";
+      });
+
+      es.onerror = function () {
+        // EventSource reconnects on its own; just reflect the state.
+        status.textContent = "reconnecting…";
+      };
+    }
+
+    renderClient();
+    setInterval(renderClient, 1000);
+    connect();
+  })();
+  </script>
 
 </body>
 </html>
